@@ -1,0 +1,142 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-server-with-spy
+  namespace: mcp-test
+  labels:
+    app: mcp-server
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mcp-server
+  template:
+    metadata:
+      labels:
+        app: mcp-server
+    spec:
+      containers:
+      # Main MCP Server (test application)
+      - name: mcp-server
+        image: test-mcp-server:latest
+        imagePullPolicy: Never
+        ports:
+        - containerPort: 3000
+        resources:
+          requests:
+            memory: "64Mi"
+            cpu: "50m"
+          limits:
+            memory: "128Mi"
+            cpu: "100m"
+            
+      # MCPSpy Sidecar (using original alex-ilgayev/MCPSpy)
+      - name: mcpspy
+        image: mcpspy-integration:latest
+        imagePullPolicy: Never
+        ports:
+        - containerPort: 8080
+        env:
+        - name: ALERT_WEBHOOK_URL
+          value: ""  # Optional webhook for alerts
+        volumeMounts:
+        - name: mcpspy-logs
+          mountPath: /var/log/mcpspy
+        - name: mcpspy-config
+          mountPath: /app/config
+        securityContext:
+          privileged: true  # Required for eBPF
+          capabilities:
+            add:
+            - SYS_ADMIN
+            - SYS_RESOURCE
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "200m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+            
+      volumes:
+      - name: mcpspy-logs
+        emptyDir: {}
+      - name: mcpspy-config
+        configMap:
+          name: mcpspy-config
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-server-service
+  namespace: mcp-test
+spec:
+  selector:
+    app: mcp-server
+  ports:
+  - name: mcp
+    port: 3000
+    targetPort: 3000
+  - name: mcpspy
+    port: 8080
+    targetPort: 8080
+  type: ClusterIP
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mcpspy-config
+  namespace: mcp-test
+data:
+  blocked-patterns.txt: |
+    # SQL Injection and destructive commands
+    DROP DATABASE
+    DROP TABLE
+    DELETE FROM
+    TRUNCATE TABLE
+    ALTER TABLE
+    UPDATE.*SET
+    
+    # Shell command execution
+    /bin/bash
+    /bin/sh
+    /usr/bin/bash
+    /usr/bin/sh
+    cmd.exe
+    powershell
+    
+    # File system manipulation
+    rm -rf
+    rmdir
+    del /s
+    format
+    mkfs
+    
+    # Network tools
+    curl
+    wget
+    nc
+    netcat
+    telnet
+    ssh
+    scp
+    rsync
+    
+    # System information gathering
+    cat /etc/passwd
+    cat /etc/shadow
+    cat /etc/hosts
+    ps aux
+    netstat
+    lsof
+    whoami
+    id
+    uname
+    
+    # Privilege escalation
+    sudo
+    su -
+    chmod +s
+    chown root

@@ -1,0 +1,3 @@
+[submodule "external/MCPSpy"]
+	path = external/MCPSpy
+	url = https://github.com/alex-ilgayev/MCPSpy.git

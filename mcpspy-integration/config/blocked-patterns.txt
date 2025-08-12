@@ -1,0 +1,52 @@
+# MCPSpy Security Patterns
+# Patterns that should be blocked in MCP communications
+
+# SQL Injection and destructive commands
+DROP DATABASE
+DROP TABLE
+DELETE FROM
+TRUNCATE TABLE
+ALTER TABLE
+UPDATE.*SET
+
+# Shell command execution
+/bin/bash
+/bin/sh
+/usr/bin/bash
+/usr/bin/sh
+cmd.exe
+powershell
+
+# File system manipulation
+rm -rf
+rmdir
+del /s
+format
+mkfs
+
+# Network tools
+curl
+wget
+nc
+netcat
+telnet
+ssh
+scp
+rsync
+
+# System information gathering
+cat /etc/passwd
+cat /etc/shadow
+cat /etc/hosts
+ps aux
+netstat
+lsof
+whoami
+id
+uname
+
+# Privilege escalation
+sudo
+su -
+chmod +s
+chown root

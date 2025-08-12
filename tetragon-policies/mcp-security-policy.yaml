@@ -1,0 +1,142 @@
+# Tetragon policies integrated with MCPSpy monitoring
+# These policies complement MCPSpy's eBPF monitoring with additional security enforcement
+
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: mcp-security-policy
+  namespace: security-tools
+spec:
+  # Monitor process execution in MCP pods
+  kprobes:
+  - call: "sys_execve"
+    syscall: true
+    args:
+    - index: 0
+      type: "string"
+    - index: 1
+      type: "char_buf"
+      sizeArgIndex: 3
+    - index: 2
+      type: "char_buf"
+      sizeArgIndex: 3
+    selectors:
+    # Block dangerous shell commands in MCP server pods
+    - matchArgs:
+      - index: 0
+        operator: "Equal"
+        values:
+        - "/bin/bash"
+        - "/bin/sh"
+        - "/usr/bin/bash"
+        - "/usr/bin/sh"
+        - "/usr/bin/mysql"
+        - "/usr/bin/psql"
+      matchLabels:
+      - "app=mcp-server"
+      matchActions:
+      - action: Sigkill
+        argError: -1
+        argSig: 9
+      - action: Post
+        
+    # Block file manipulation commands
+    - matchArgs:
+      - index: 0
+        operator: "Prefix"
+        values:
+        - "rm"
+        - "rmdir"
+        - "chmod"
+        - "chown"
+      matchLabels:
+      - "app=mcp-server"
+      matchActions:
+      - action: Sigkill
+        argError: -1
+        argSig: 9
+      - action: Post
+        
+    # Block network tools
+    - matchArgs:
+      - index: 0
+        operator: "Equal"
+        values:
+        - "/usr/bin/curl"
+        - "/usr/bin/wget"
+        - "/usr/bin/nc"
+        - "/usr/bin/netcat"
+        - "/usr/bin/telnet"
+        - "/usr/bin/ssh"
+      matchLabels:
+      - "app=mcp-server"
+      matchActions:
+      - action: Sigkill
+        argError: -1
+        argSig: 9
+      - action: Post
+  
+  # Monitor file access to sensitive directories
+  - call: "sys_openat"
+    syscall: true
+    args:
+    - index: 0
+      type: "int"
+    - index: 1
+      type: "string"
+    - index: 2
+      type: "int"
+    selectors:
+    - matchArgs:
+      - index: 1
+        operator: "Prefix"
+        values:
+        - "/etc/passwd"
+        - "/etc/shadow"
+        - "/etc/sudoers"
+        - "/root/"
+        - "/var/lib/"
+      matchLabels:
+      - "app=mcp-server"
+      matchActions:
+      - action: Sigkill
+        argError: -1
+        argSig: 9
+      - action: Post
+
+---
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: mcp-network-policy
+  namespace: security-tools
+spec:
+  # Monitor network connections from MCP processes
+  kprobes:
+  - call: "sys_connect"
+    syscall: true
+    args:
+    - index: 0
+      type: "int"
+    - index: 1
+      type: "sockaddr"
+    - index: 2
+      type: "int"
+    selectors:
+    # Block external network connections (allow only internal)
+    - matchArgs:
+      - index: 1
+        operator: "NotDAddr"
+        values:
+        - "127.0.0.1"
+        - "::1"
+        - "10.0.0.0/8"
+        - "172.16.0.0/12"
+        - "192.168.0.0/16"
+      matchLabels:
+      - "app=mcp-server"
+      matchActions:
+      - action: Sigkill
+        argError: -1
+        argSig: 9
+      - action: Post
